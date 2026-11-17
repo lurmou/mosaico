@@ -5,5 +5,9 @@
 //! server process. It owns the [`Server`] struct that binds both services to their
 //! configured addresses and coordinates graceful shutdown through a shared
 //! [`ShutdownNotifier`](mosaicod_grpc_common::ShutdownNotifier).
+mod dependency;
+mod health;
 mod server;
+mod slot;
+
 pub use server::*;

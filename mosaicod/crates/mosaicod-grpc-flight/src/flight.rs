@@ -15,10 +15,12 @@ use mosaicod_hook as hook;
 use mosaicod_marshal as marshal;
 use mosaicod_query as query;
 use mosaicod_store as store;
+use mosaicod_telemetry::metrics::{FlightMethod, FlightStream, StreamOutcome};
 use tonic::{Request, Response, Status, Streaming};
 use tracing::error;
 
 use crate::endpoint;
+use crate::metrics;
 
 pub struct Service {
     store: store::StoreRef,
@@ -159,10 +161,17 @@ impl Service {
         }
 
         let ticket = request.into_inner();
-        let data_stream = endpoint::do_get(&self.context(), ticket).await?;
+        let timer = FlightStream::start(FlightMethod::DoGet);
+        let data_stream = match endpoint::do_get(&self.context(), ticket).await {
+            Ok(data_stream) => data_stream,
+            Err(e) => {
+                timer.finish(StreamOutcome::Error);
+                return Err(e);
+            }
+        };
 
         // Map data stream error (flight error) to a tonic one
-        let out_stream = data_stream
+        let out_stream = metrics::measure_sent(data_stream, FlightMethod::DoGet, timer)
             .inspect_err(|e| error!("flight encoding error: {}", e))
             .map_err(|e| Status::internal(format!("flight encoding error: {}", e)));
 
@@ -189,7 +198,15 @@ impl Service {
             dispatcher: self.dispatcher.clone(),
         };
 
-        endpoint::do_put(ctx, &mut decoder).await?;
+        // Dropped before its end if the client goes away, which counts as `cancelled`.
+        let timer = FlightStream::start(FlightMethod::DoPut);
+        let result = endpoint::do_put(ctx, &mut decoder).await;
+        timer.finish(if result.is_ok() {
+            StreamOutcome::Ok
+        } else {
+            StreamOutcome::Error
+        });
+        result?;
 
         Ok(Response::new(Box::pin(futures::stream::empty())))
     }

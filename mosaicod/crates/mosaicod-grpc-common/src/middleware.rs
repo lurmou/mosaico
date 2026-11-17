@@ -5,6 +5,7 @@ use std::{
 
 use mosaicod_core::{self as core, error::BoxPublicError, types};
 use mosaicod_facade::{self as facade, auth::TokenError};
+use mosaicod_telemetry::metrics::{self, AuthRejection as Rejection};
 use tower::{Layer, Service};
 use tracing::warn;
 
@@ -112,13 +113,19 @@ where
             let context = self.context.clone();
 
             Box::pin(async move {
+                // Each step sets the reason of a rejection before it can fail.
+                let mut rejection = Rejection::Error;
+
                 let auth_ctx_result: Result<AuthContext> = async {
                     if token.is_empty() {
+                        rejection = Rejection::Missing;
                         Err(core::Error::missing_api_key())?
                     }
 
                     // Rejects malformed tokens before any DB request.
+                    rejection = Rejection::Malformed;
                     let token: types::auth::Token = token.parse()?;
+                    rejection = Rejection::Error;
 
                     // Both rejections get the same error, so a client cannot probe which
                     // fingerprints are registered.
@@ -128,8 +135,12 @@ where
                     let handle = facade::auth::Handle::try_from_token(&context, &token)
                         .await
                         .map_err(|e| match e {
-                            TokenError::UnknownFingerprint => api_key_does_not_exist(),
+                            TokenError::UnknownFingerprint => {
+                                rejection = Rejection::Unknown;
+                                api_key_does_not_exist()
+                            }
                             TokenError::PayloadMismatch => {
+                                rejection = Rejection::PayloadMismatch;
                                 // Legitimate clients practically never get here: typos fail
                                 // parsing and revoked keys are unknown fingerprints. The
                                 // fingerprint is public, so logging it is safe.
@@ -143,6 +154,7 @@ where
                         })?;
 
                     if handle.api_key().is_expired() {
+                        rejection = Rejection::Expired;
                         Err(core::Error::unauthorized("API key is expired.".to_string()))?;
                     }
 
@@ -159,6 +171,8 @@ where
                         Ok(response)
                     }
                     Err(err) => {
+                        metrics::auth_rejection(rejection);
+
                         // Here we are calling .to_status() and not .log_to_status()
                         // in order to avoid logging every unauthenticated request
                         Ok(err.to_status().into_http())

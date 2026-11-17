@@ -1,0 +1,53 @@
+[package]
+name = "mosaicod-telemetry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+name = "mosaicod_telemetry"
+
+[features]
+# Records and exports metrics, traces and optionally logs over OTLP. Without it, the API of
+# `metrics` is empty and nothing of OpenTelemetry is compiled.
+otel = [
+    "dep:datafusion-common-runtime",
+    "dep:futures",
+    "dep:http",
+    "dep:http-body",
+    "dep:opentelemetry",
+    "dep:opentelemetry-appender-tracing",
+    "dep:opentelemetry-otlp",
+    "dep:opentelemetry_sdk",
+    "dep:pin-project-lite",
+    "dep:thiserror",
+    "dep:tracing-opentelemetry",
+    "dep:tracing-subscriber",
+]
+
+[dependencies]
+mosaicod-core = { workspace = true }
+
+tower = { workspace = true }
+tracing = { workspace = true }
+
+datafusion-common-runtime = { workspace = true, optional = true }
+futures = { workspace = true, optional = true }
+http = { workspace = true, optional = true }
+http-body = { workspace = true, optional = true }
+opentelemetry = { workspace = true, optional = true }
+opentelemetry-appender-tracing = { workspace = true, optional = true }
+opentelemetry-otlp = { workspace = true, optional = true }
+opentelemetry_sdk = { workspace = true, optional = true }
+pin-project-lite = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tracing-opentelemetry = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+
+[dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "sync"] }
+bytes = { workspace = true }
+tracing-subscriber = { workspace = true }

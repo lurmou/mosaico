@@ -40,6 +40,10 @@ A variable set to an empty value (e.g. `MOSAICOD_STORE_BUCKET=`) is treated as u
 
 - <Link id="mosaicod-usage-reporting-enabled" />`MOSAICOD_USAGE_REPORTING_ENABLED`: Whether mosaicod sends usage reports to the Mosaico telemetry service. Defaults to `true`.
 
+## OpenTelemetry
+
+- <Link id="mosaicod-otel-enabled" />`MOSAICOD_OTEL_ENABLED`: Whether mosaicod exports metrics, traces and logs over OTLP to an OpenTelemetry Collector. It takes effect only when mosaicod is built with the `telemetry` feature, and the export is configured through the standard `OTEL_*` variables, such as `OTEL_EXPORTER_OTLP_ENDPOINT`. Defaults to `false`.
+
 ## Server
 
 - <Link id="mosaicod-host" />`MOSAICOD_HOST`: Host address the server listens on. Defaults to the loopback address `127.0.0.1`. Overridden by the `--host` CLI argument of the `server` command if set.
@@ -49,6 +53,16 @@ A variable set to an empty value (e.g. `MOSAICOD_STORE_BUCKET=`) is treated as u
 - <Link id="mosaicod-gzip-enabled" />`MOSAICOD_GZIP_ENABLED`: Whether gzip compression is enabled for gRPC requests and responses. Default is `false`.
 
 - <Link id="mosaicod-api-key-enabled" />`MOSAICOD_API_KEY_ENABLED`: Whether API key enforcement is enabled. See the `mosaicod api-key` command. Default is `false`.
+
+- <Link id="mosaicod-health-port" />`MOSAICOD_HEALTH_PORT`: Port of a plain-text server that serves only the gRPC health service, for probes that cannot use TLS, such as the `grpc` probes of Kubernetes. The main port serves the health service too, so without TLS the extra port only lets the probes keep the same port whether TLS is enabled or not. `0` disables it. Defaults to `0`.
+
+- <Link id="mosaicod-connect-timeout" />`MOSAICOD_CONNECT_TIMEOUT`: Seconds during which the server retries, every 5 seconds, to reach the object store and the database at startup. Once they pass, the server exits with an error that names the unreachable one. Errors that a retry cannot fix, such as wrong credentials, stop the startup at once. `0` retries without a limit, which suits Kubernetes, where the probes report the server as not ready meanwhile. Defaults to `60`.
+
+- <Link id="mosaicod-shutdown-delay" />`MOSAICOD_SHUTDOWN_DELAY`: Seconds between a termination signal and the start of the drain. During the delay, the health service already reports the server as not ready, so a load balancer can stop sending it new connections. A second signal stops the server at once. Defaults to `0`.
+
+- <Link id="mosaicod-max-connection-age" />`MOSAICOD_MAX_CONNECTION_AGE`: Seconds after which the server closes a connection, so the clients spread again across several replicas. The calls in progress finish first. `0` keeps connections open. Defaults to `0`.
+
+- <Link id="mosaicod-max-connection-age-grace" />`MOSAICOD_MAX_CONNECTION_AGE_GRACE`: Seconds that the calls in progress get to finish once their connection reaches [`MOSAICOD_MAX_CONNECTION_AGE`](#mosaicod-max-connection-age). It must be at least as long as the longest upload, or the upload fails. `0` waits for them without a limit. Defaults to `0`.
 
 ## TLS
 

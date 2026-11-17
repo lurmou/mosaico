@@ -11,6 +11,7 @@ use mosaicod_core::{self as core};
 use mosaicod_facade as facade;
 use mosaicod_grpc_common as grpc_common;
 use mosaicod_marshal as marshal;
+use mosaicod_telemetry::metrics::{self, FlightMethod};
 use tracing::{debug, info, trace};
 
 pub async fn do_get(
@@ -55,6 +56,7 @@ pub async fn do_get(
     // Convert the data stream to a flight stream casting the returned error
     let stream = stream
         .inspect_ok(|batch| {
+            metrics::flight_batch(FlightMethod::DoGet);
             debug!(
                 target = "streaming batch",
                 cols = batch.columns().len(),

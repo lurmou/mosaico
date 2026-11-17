@@ -14,6 +14,7 @@ use mosaicod_marshal::{self as marshal, ActionResponse, requests};
 use mosaicod_query as query;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
+use tracing::Instrument as _;
 use tracing::{info, trace, warn};
 
 use crate::flight::DoActionStream;
@@ -243,11 +244,20 @@ async fn spawn_cluster_stream(
     // data at the exact position where they happened.
     let (tx, rx) = mpsc::channel::<ClusteringResult>(MAX_BUFFER_CHANNEL_SIZE);
 
-    tokio::spawn(async move {
-        let _ =
-            ext::arrow_filter::topic_filter_clusterize(batch_stream, dt_ns, &timestamp_column, tx)
-                .await;
-    });
+    // The task keeps the span of the call, so its requests to the object store belong to
+    // the trace of the call.
+    tokio::spawn(
+        async move {
+            let _ = ext::arrow_filter::topic_filter_clusterize(
+                batch_stream,
+                dt_ns,
+                &timestamp_column,
+                tx,
+            )
+            .await;
+        }
+        .in_current_span(),
+    );
 
     Ok(ReceiverStream::new(rx))
 }
@@ -317,9 +327,12 @@ pub async fn filter_intersect(
 
     let (out_tx, out_rx) = mpsc::channel::<ClusteringResult>(MAX_BUFFER_CHANNEL_SIZE);
 
-    tokio::spawn(async move {
-        let _ = intersect_cluster_streams(receivers, intersect_dt_ns, out_tx).await;
-    });
+    tokio::spawn(
+        async move {
+            let _ = intersect_cluster_streams(receivers, intersect_dt_ns, out_tx).await;
+        }
+        .in_current_span(),
+    );
 
     let stream = ReceiverStream::new(out_rx).map(|res| match res {
         Ok(cluster) => cluster_to_flight_result(cluster, ActionResponse::topic_filter_intersect),

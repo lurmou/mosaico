@@ -90,6 +90,7 @@ impl Cleanup {
             self.time_interval.is_zero(),
         )
         .await?;
+        mosaicod_telemetry::metrics::instance_registered(instance.instance_id);
 
         self.instance_id = Some(instance.instance_id);
 

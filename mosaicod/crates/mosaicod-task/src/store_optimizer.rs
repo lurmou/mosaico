@@ -525,6 +525,7 @@ impl StoreOptimizer {
             self.time_interval.is_zero(),
         )
         .await?;
+        mosaicod_telemetry::metrics::instance_registered(instance.instance_id);
 
         // A dedicated child token lets us stop the heartbeat task once this routine's own loop
         // exits (e.g. one-shot mode) without having to cancel `shutdown_notifier` itself, which

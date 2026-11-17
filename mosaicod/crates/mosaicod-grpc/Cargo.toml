@@ -20,11 +20,15 @@ mosaicod-instance-registry = { workspace = true }
 mosaicod-store = { workspace = true }
 mosaicod-ext = { workspace = true }
 mosaicod-hook = { workspace = true }
+mosaicod-telemetry = { workspace = true }
 
 arrow-flight = { workspace = true }
 tonic = { workspace = true }
+tonic-health = { workspace = true }
+http = { workspace = true }
 tower = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["macros", "time"] }
+tokio-util = { workspace = true }
 tracing = { workspace = true }
 chrono = { workspace = true }
 
@@ -33,3 +37,4 @@ mosaicod-config = { workspace = true, features = ["testing"] }
 mosaicod-store = { workspace = true, features = ["testing"] }
 mosaicod-db = { workspace = true, features = ["testing"] }
 sqlx = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }

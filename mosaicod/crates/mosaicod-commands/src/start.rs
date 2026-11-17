@@ -12,7 +12,8 @@ use clap::Args;
 use mosaicod_config::{self as config, default};
 use mosaicod_core::error::PublicResult as Result;
 use mosaicod_core::types;
-use tracing::debug;
+use mosaicod_telemetry::Telemetry;
+use tracing::{debug, warn};
 
 use crate::{common, print};
 
@@ -37,6 +38,10 @@ pub struct GlobalArgs {
 /// What the global flags resolved to, for the command being run.
 pub struct Context {
     pub is_json_output: bool,
+
+    /// Whether this process exports telemetry: the binary has the feature, the command
+    /// exports telemetry and `MOSAICOD_OTEL_ENABLED` is true.
+    pub telemetry_enabled: bool,
 }
 
 /// A command of a mosaicod binary, run by [`start`] once the process is set up.
@@ -45,6 +50,12 @@ pub struct Context {
 /// command it holds.
 pub trait Execute {
     fn execute(self, ctx: &Context) -> Result<()>;
+
+    /// Whether the command exports telemetry. Only the long-running commands do, so CLI
+    /// commands such as `ps` stay quiet.
+    fn exports_telemetry(&self) -> bool {
+        false
+    }
 }
 
 /// The parsed command line of a mosaicod binary, handed to [`start`]: its global flags
@@ -61,7 +72,12 @@ pub trait CommandLine {
 pub fn start(config: config::ConfigBuilder, cli: impl CommandLine) -> ExitCode {
     let (args, command) = cli.into_parts();
 
-    match init(config, &args).and_then(|ctx| command.execute(&ctx)) {
+    // The telemetry guard lives until the command returns, then flushes pending metrics,
+    // spans and logs when it goes out of scope, outside the tokio runtime of the command.
+    let res = init(config, &args, command.exports_telemetry())
+        .and_then(|(ctx, _telemetry)| command.execute(&ctx));
+
+    match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             print::error(e);
@@ -71,8 +87,13 @@ pub fn start(config: config::ConfigBuilder, cli: impl CommandLine) -> ExitCode {
 }
 
 /// Prepares the process to run a command: pins the startup time, loads the configuration
-/// from the sources of `config` and sets up the logger.
-fn init(config: config::ConfigBuilder, args: &GlobalArgs) -> Result<Context> {
+/// from the sources of `config`, sets up telemetry when the command exports it and
+/// `MOSAICOD_OTEL_ENABLED` is true, and sets up the logger.
+fn init(
+    config: config::ConfigBuilder,
+    args: &GlobalArgs,
+    telemetry: bool,
+) -> Result<(Context, Telemetry)> {
     common::pin_startup_time();
 
     common::load_config(config, args.config.as_deref())?;
@@ -81,12 +102,35 @@ fn init(config: config::ConfigBuilder, args: &GlobalArgs) -> Result<Context> {
     let log_format = args.log_format.unwrap_or(params.log_format.value);
     let log_level = args.log_level.unwrap_or(params.log_level.value);
 
+    // Telemetry needs both the `telemetry` feature at compile time and the parameter at
+    // runtime, so a binary built with the feature exports nothing unless asked to.
+    let telemetry = telemetry && params.otel_enabled.value;
+
+    // Keeps the OpenTelemetry providers alive while the command runs.
+    let guard = if telemetry {
+        Telemetry::from_env(mosaicod_build::SEMVER, mosaicod_build::GIT_HASH)
+            .map_err(|e| mosaicod_core::Error::internal(Some(e.to_string())))?
+    } else {
+        Telemetry::disabled()
+    };
+
     print::set_colors(log_format);
-    types::init_logger(log_format, log_level);
+    types::init_logger(log_format, log_level, guard.log_telemetry());
+
+    // Warn instead of failing, so the same configuration works with every build.
+    if telemetry && !mosaicod_telemetry::COMPILED {
+        warn!(
+            "`MOSAICOD_OTEL_ENABLED` is true, but this binary was built without the \
+             `telemetry` feature, so nothing is exported"
+        );
+    }
 
     debug!("{:#?}", params);
 
-    Ok(Context {
+    let ctx = Context {
         is_json_output: matches!(log_format, types::LogFormat::Json),
-    })
+        telemetry_enabled: telemetry && mosaicod_telemetry::COMPILED,
+    };
+
+    Ok((ctx, guard))
 }

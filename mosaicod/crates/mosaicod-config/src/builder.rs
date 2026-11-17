@@ -527,6 +527,7 @@ mod tests {
                 "cleanup",
                 "logging",
                 "usage_reporting",
+                "otel",
             ]
         );
         assert_eq!(serde_introspect::<Renamed>(), ["iam", "other"]);

@@ -12,6 +12,7 @@ use mosaicod_config::default;
 use mosaicod_core::types;
 use mosaicod_db as db;
 use mosaicod_marshal as marshal;
+use mosaicod_telemetry::metrics::{self, HookFailure};
 use reqwest::StatusCode;
 use tokio::sync::{Semaphore, mpsc};
 use tokio_util::sync::CancellationToken;
@@ -71,6 +72,7 @@ impl Dispatcher {
         match self.tx.try_send(event) {
             Ok(()) => (),
             Err(mpsc::error::TrySendError::Full(_)) => {
+                metrics::hook_failure(HookFailure::QueueFull);
                 warn!("hook queue is full, dropping a `{name}` event");
             }
             Err(mpsc::error::TrySendError::Closed(_)) => {
@@ -133,6 +135,7 @@ async fn run_worker(
         let hooks = match db::hook_find_all(&mut db.connection()).await {
             Ok(hooks) => hooks,
             Err(e) => {
+                metrics::hook_failure(HookFailure::LoadHooks);
                 warn!("cannot load the hooks, dropping a `{name}` event: {e}");
                 continue;
             }
@@ -147,6 +150,7 @@ async fn run_worker(
         let body = match marshal::JsonHookEvent::new(&event_id, event).to_bytes() {
             Ok(body) => Bytes::from(body),
             Err(e) => {
+                metrics::hook_failure(HookFailure::Serialize);
                 warn!("cannot serialize a `{name}` event, dropping it: {e}");
                 continue;
             }
@@ -175,6 +179,10 @@ async fn run_worker(
                     _ = shutdown.cancelled() => (),
                     res = deliver(&client, hook.hook_id, &hook.url, body, &policy) => {
                         if let Err(e) = res {
+                            metrics::hook_failure(match e {
+                                DeliveryError::Transport(_) => HookFailure::Transport,
+                                DeliveryError::Status(_) => HookFailure::Status,
+                            });
                             warn!(
                                 "delivery of `{name}` event {event_id} to hook {} failed: {e}",
                                 hook.hook_id,

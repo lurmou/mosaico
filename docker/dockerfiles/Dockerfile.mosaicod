@@ -3,6 +3,9 @@ FROM rust:1.94-slim-bookworm AS builder
 ARG GIT_HASH=undefined
 # Tag of the commit, set for release builds since `.git` is not part of the image.
 ARG GIT_TAG=
+# Cargo features to enable. The image includes telemetry, which stays off at runtime
+# until `MOSAICOD_OTEL_ENABLED` is true. Pass an empty value to build without it.
+ARG FEATURES=telemetry
 
 WORKDIR /mosaicod
 
@@ -22,7 +25,7 @@ COPY mosaicod/bin ./bin
 # here since the build context is now the repo root, not `mosaicod/`.
 COPY proto /proto
 
-RUN GIT_HASH=${GIT_HASH} GIT_TAG=${GIT_TAG} SQLX_OFFLINE=true cargo build --bin mosaicod --profile docker
+RUN GIT_HASH=${GIT_HASH} GIT_TAG=${GIT_TAG} SQLX_OFFLINE=true cargo build --bin mosaicod --profile docker ${FEATURES:+--features ${FEATURES}}
 
 FROM gcr.io/distroless/cc-debian12
 

@@ -12,6 +12,7 @@ name = "mosaicod_grpc_common"
 [dependencies]
 mosaicod-core = { workspace = true }
 mosaicod-facade = { workspace = true }
+mosaicod-telemetry = { workspace = true }
 
 thiserror = { workspace = true }
 tokio-util = { workspace = true }

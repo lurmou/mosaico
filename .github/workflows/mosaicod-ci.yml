@@ -41,6 +41,8 @@ jobs:
           rustup toolchain install nightly --profile minimal -c rustfmt
           cargo +nightly fmt -- --check
           cargo clippy --all-targets -- -D warnings
+          # The OpenTelemetry code compiles only with the `telemetry` feature.
+          cargo clippy --all-targets --features mosaicod/telemetry -- -D warnings
           cargo clippy -p mosaicod-build --all-targets -- -D warnings -W clippy::pedantic
           RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items
 
@@ -67,4 +69,9 @@ jobs:
 
       - name: Unit Tests
         run: ./scripts/tests --mosaicod
+
+      # The tests of the OpenTelemetry code run only with the `otel` feature.
+      - name: Telemetry Unit Tests
+        working-directory: mosaicod
+        run: cargo test -p mosaicod-telemetry --features otel
 

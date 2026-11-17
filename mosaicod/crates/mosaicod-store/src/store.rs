@@ -15,6 +15,8 @@ use thiserror::Error;
 use tracing::trace;
 use url::Url;
 
+use crate::InstrumentedStore;
+
 #[derive(Error, Debug)]
 pub enum Error {
     #[error("storage backend error")]
@@ -37,6 +39,22 @@ pub enum Error {
     ConnectionTimeout(std::time::Duration),
     #[error("connectivity check failed: {0}")]
     ConnectivityCheckFailed(object_store::Error),
+}
+
+impl Error {
+    /// Whether checking the connectivity again later may succeed. Only wrong credentials
+    /// and missing permissions need a change of configuration.
+    pub fn is_retryable(&self) -> bool {
+        match self {
+            Self::ConnectionTimeout(_) => true,
+            Self::ConnectivityCheckFailed(e) => !matches!(
+                e,
+                object_store::Error::PermissionDenied { .. }
+                    | object_store::Error::Unauthenticated { .. }
+            ),
+            _ => false,
+        }
+    }
 }
 
 impl mosaicod_core::error::PublicError for Error {
@@ -291,8 +309,9 @@ impl Store {
             Error::DirCreationFailed(path.as_ref().to_string_lossy().to_string(), e)
         })?;
 
-        let storage =
-            Arc::new(LocalFileSystem::new_with_prefix(path.as_ref())?.with_automatic_cleanup(true));
+        let storage = Arc::new(InstrumentedStore::new(
+            LocalFileSystem::new_with_prefix(path.as_ref())?.with_automatic_cleanup(true),
+        ));
 
         // Here we use unwrap since `file://` IS a valid url
         let bucket_url = Url::parse("file://").unwrap();
@@ -343,7 +362,7 @@ impl Store {
             s3_builder = s3_builder.with_region(region);
         }
 
-        let storage = Arc::new(s3_builder.build()?);
+        let storage = Arc::new(InstrumentedStore::new(s3_builder.build()?));
 
         // Create object store registry (for datafusion support)
         let registry = Arc::new(DefaultObjectStoreRegistry::default());

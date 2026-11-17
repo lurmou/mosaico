@@ -33,6 +33,11 @@ pub const DEFAULT_HOST: IpAddr = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1));
 pub const DEFAULT_PORT: NonZero<u16> = NonZero::new(6726).unwrap();
 pub const DEFAULT_TLS_ENABLED: bool = false;
 pub const DEFAULT_GZIP: bool = false;
+pub const DEFAULT_HEALTH_PORT: u16 = 0;
+pub const DEFAULT_CONNECT_TIMEOUT: u32 = 60;
+pub const DEFAULT_SHUTDOWN_DELAY: u32 = 0;
+pub const DEFAULT_MAX_CONNECTION_AGE: u32 = 0;
+pub const DEFAULT_MAX_CONNECTION_AGE_GRACE: u32 = 0;
 pub const DEFAULT_API_KEY_ENABLED: bool = false;
 pub const DEFAULT_CLEANUP_TIME_INTERVAL: u32 = 0;
 pub const DEFAULT_CLEANUP_RETENTION_DURATION: u32 = 86400;
@@ -42,6 +47,7 @@ pub const DEFAULT_STORE_OPTIMIZER_MAX_CHUNK_SIZE: NonZero<usize> =
 pub const DEFAULT_LOG_LEVEL: LogLevel = LogLevel::Warning;
 pub const DEFAULT_LOG_FORMAT: LogFormat = LogFormat::Pretty;
 pub const DEFAULT_USAGE_REPORTING_ENABLED: bool = true;
+pub const DEFAULT_OTEL_ENABLED: bool = false;
 
 /// Required and configurables parameters of mosaico.
 #[derive(Debug)]
@@ -161,6 +167,27 @@ pub struct Params {
     /// Whether gzip compression is enabled for gRPC requests and responses.
     pub gzip_enabled: Param<bool>,
 
+    /// Port of a plain-text server that serves only the gRPC health service, for the
+    /// probes of Kubernetes, which cannot speak TLS. The main port serves the health
+    /// service too. `0` disables it.
+    pub health_port: Param<u16>,
+
+    /// Seconds during which the server retries to reach the object store and the database
+    /// at startup, before it gives up. `0` retries without a limit.
+    pub connect_timeout: Param<u32>,
+
+    /// Seconds between a termination request and the start of the drain, while the
+    /// health service already reports the server as not ready. `0` drains at once.
+    pub shutdown_delay: Param<u32>,
+
+    /// Seconds after which a connection is closed, so the clients spread again across the
+    /// replicas. `0` keeps connections open.
+    pub max_connection_age: Param<u32>,
+
+    /// Seconds that the calls in progress get to finish once a connection reaches its
+    /// maximum age. `0` waits for them without a limit.
+    pub max_connection_age_grace: Param<u32>,
+
     /// Whether API key enforcement is enabled. See command `mosaicod api-key`.
     pub api_key_enabled: Param<bool>,
 
@@ -198,6 +225,11 @@ pub struct Params {
 
     /// Whether mosaicod sends usage reports.
     pub usage_reporting_enabled: Param<bool>,
+
+    /// Whether mosaicod exports metrics, traces and logs over OTLP. It takes effect only
+    /// when the binary is built with the `telemetry` feature, and the export itself is
+    /// configured through the standard `OTEL_*` variables.
+    pub otel_enabled: Param<bool>,
 }
 
 impl Params {
@@ -289,6 +321,11 @@ mod tests {
             tls_certificate_file: param(DEFAULT_TLS_CERT_FILE.to_owned()),
             tls_private_key_file: param(DEFAULT_TLS_PRIVATE_KEY_FILE.to_owned()),
             gzip_enabled: param(DEFAULT_GZIP),
+            health_port: param(DEFAULT_HEALTH_PORT),
+            connect_timeout: param(DEFAULT_CONNECT_TIMEOUT),
+            shutdown_delay: param(DEFAULT_SHUTDOWN_DELAY),
+            max_connection_age: param(DEFAULT_MAX_CONNECTION_AGE),
+            max_connection_age_grace: param(DEFAULT_MAX_CONNECTION_AGE_GRACE),
             api_key_enabled: param(DEFAULT_API_KEY_ENABLED),
             db_url: param("".to_owned()),
             db_user: param("".to_owned()),
@@ -306,6 +343,7 @@ mod tests {
             cleanup_time_interval: param(DEFAULT_CLEANUP_TIME_INTERVAL),
             cleanup_retention_duration: param(DEFAULT_CLEANUP_RETENTION_DURATION),
             usage_reporting_enabled: param(DEFAULT_USAGE_REPORTING_ENABLED),
+            otel_enabled: param(DEFAULT_OTEL_ENABLED),
         }
     }
 

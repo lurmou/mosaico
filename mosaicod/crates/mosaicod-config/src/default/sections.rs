@@ -28,6 +28,7 @@ pub struct ConfigFile {
     pub cleanup: CleanupConfig,
     pub logging: LoggingConfig,
     pub usage_reporting: UsageReportingConfig,
+    pub otel: OtelConfig,
 }
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
@@ -40,6 +41,11 @@ pub struct ServerConfig {
     pub max_batch_size: Option<NonZero<usize>>,
     pub default_parallelism: Option<NonZero<usize>>,
     pub max_concurrent_writes: Option<NonZero<usize>>,
+    pub health_port: Option<u16>,
+    pub connect_timeout: Option<u32>,
+    pub shutdown_delay: Option<u32>,
+    pub max_connection_age: Option<u32>,
+    pub max_connection_age_grace: Option<u32>,
     pub tls: ServerTlsConfig,
     pub grpc: ServerGrpcConfig,
 }
@@ -124,6 +130,12 @@ pub struct LoggingConfig {
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, default)]
 pub struct UsageReportingConfig {
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct OtelConfig {
     pub enabled: Option<bool>,
 }
 
@@ -224,6 +236,11 @@ mod tests {
             host = "0.0.0.0"
             port = 9999
             gzip_enabled = true
+            health_port = 6727
+            connect_timeout = 0
+            shutdown_delay = 5
+            max_connection_age = 600
+            max_connection_age_grace = 300
 
             [server.tls]
             enabled = true
@@ -239,6 +256,9 @@ mod tests {
 
             [usage_reporting]
             enabled = false
+
+            [otel]
+            enabled = true
         "#;
         let path = write_temp_file("mosaicod_test_load_full.toml", toml);
 
@@ -249,6 +269,11 @@ mod tests {
         assert_eq!(cfg.server.host, Some("0.0.0.0".parse().unwrap()));
         assert_eq!(cfg.server.port, NonZero::new(9999));
         assert_eq!(cfg.server.gzip_enabled, Some(true));
+        assert_eq!(cfg.server.health_port, Some(6727));
+        assert_eq!(cfg.server.connect_timeout, Some(0));
+        assert_eq!(cfg.server.shutdown_delay, Some(5));
+        assert_eq!(cfg.server.max_connection_age, Some(600));
+        assert_eq!(cfg.server.max_connection_age_grace, Some(300));
         assert_eq!(cfg.server.tls.enabled, Some(true));
         assert_eq!(
             cfg.server.tls.certificate_file,
@@ -262,6 +287,7 @@ mod tests {
         assert_eq!(cfg.logging.level, Some(LogLevel::Debug));
         assert_eq!(cfg.logging.format, Some(LogFormat::Json));
         assert_eq!(cfg.usage_reporting.enabled, Some(false));
+        assert_eq!(cfg.otel.enabled, Some(true));
     }
 
     #[test]

@@ -10,6 +10,7 @@ use tracing::debug;
 use url::Url;
 
 use super::Error;
+use crate::trace::TracedExecutor;
 
 /// The concrete database type used throughout this module.
 pub type DatabaseType = sqlx::Postgres;
@@ -59,7 +60,7 @@ impl<'a> Tx<'a> {
 
 impl<'a> AsExec for Tx<'a> {
     fn as_exec(&mut self) -> impl sqlx::Executor<'_, Database = DatabaseType> {
-        &mut *self.inner
+        TracedExecutor(&mut *self.inner)
     }
 }
 
@@ -74,7 +75,7 @@ impl<'a> AsExec for Cx<'a> {
     /// Since the inner `Pool` itself typically fulfills the `Executor` contract,
     /// this method simply returns the reference to the internal resource.
     fn as_exec(&mut self) -> impl sqlx::Executor<'_, Database = DatabaseType> {
-        self.inner
+        TracedExecutor(self.inner)
     }
 }
 
@@ -99,7 +100,16 @@ pub struct Database {
 }
 
 impl Database {
+    /// Connects to the database and runs the migrations.
     pub async fn try_new(config: &Config) -> Result<Self, Error> {
+        let database = Self::connect(config).await?;
+        database.migrate().await?;
+        Ok(database)
+    }
+
+    /// Connects to the database, without running the migrations. A failure that
+    /// [`Error::is_retryable`] accepts may go away by connecting again later.
+    pub async fn connect(config: &Config) -> Result<Self, Error> {
         debug!("creating database connection pool");
         let connect_options: sqlx::postgres::PgConnectOptions = config.db_url.as_str().parse()?;
         let connect_options = connect_options
@@ -108,13 +118,34 @@ impl Database {
 
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(config.max_connections)
+            // Every acquire emits an event with its wait, which `mosaicod-telemetry` turns
+            // into the `db.client.connection.wait_time` histogram. The log output filters
+            // out the `sqlx` targets, so these events are not printed.
+            .acquire_time_level(log::LevelFilter::Debug)
             .connect_with(connect_options)
             .await?;
 
-        debug!("running migrations");
-        sqlx::migrate!().run(&pool).await?;
+        let (size, idle) = (pool.clone(), pool.clone());
+        mosaicod_telemetry::metrics::register_pool(
+            move || size.size(),
+            move || idle.num_idle(),
+            config.max_connections,
+        );
 
         Ok(Self { pool })
+    }
+
+    /// Runs the migrations that the database has not run yet.
+    pub async fn migrate(&self) -> Result<(), Error> {
+        debug!("running migrations");
+        sqlx::migrate!().run(&self.pool).await?;
+        Ok(())
+    }
+
+    /// Checks that the database answers, with a query that reads no table.
+    pub async fn ping(&self) -> Result<(), Error> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
     }
 
     /// Builds a transaction.

@@ -32,6 +32,7 @@ mosaicod-os = { path = "crates/mosaicod-os" }
 mosaicod-proto = { path = "crates/mosaicod-proto" }
 mosaicod-store = { path = "crates/mosaicod-store" }
 mosaicod-task = { path = "crates/mosaicod-task" }
+mosaicod-telemetry = { path = "crates/mosaicod-telemetry" }
 
 # Arrow stack dependencies
 arrow = { version = "59.3.3", default-features = false, features = ["prettyprint", "ipc_compression"] }
@@ -41,6 +42,8 @@ arrow-schema = { version = "59.3.3", default-features = false }
 parquet = { version = "59.3.3", default-features = false, features = ["arrow", "async", "object_store", "zstd", "simdutf8"] }
 datafusion = { version = "55.3.0", default-features = false, features = ["parquet", "recursive_protection", "nested_expressions"] }
 tonic = { version = "0.14.9", default-features = false, features = ["router", "transport", "codegen", "tls-ring", "gzip"] }
+# Health service for the probes of Kubernetes, see mosaicod-grpc
+tonic-health = { version = "0.14.9", default-features = false }
 object_store = { version = "0.13.2", default-features = false, features = ["aws", "fs"] }
 
 base64 = { version = "0.23.1", default-features = false }
@@ -52,6 +55,8 @@ colored = { version = "3.1.1", default-features = false }
 dotenv = { version = "0.15.0", default-features = false }
 etcetera = { version = "0.11.0", default-features = false }
 futures = { version = "0.3.32", default-features = false, features = ["async-await"] }
+# Implements the `ObjectStore` trait in mosaicod-store
+async-trait = { version = "0.1.92", default-features = false }
 hostname = { version = "0.4.1", default-features = false }
 if-addrs = { version = "0.15.0", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
@@ -96,6 +101,21 @@ httpmock = { version = "0.9.0", default-features = false }
 # Used to implement middlewares in mosaicod-server crate
 tower = { version = "0.5.3", default-features = false }
 http = { version = "1.4.0", default-features = false }
+http-body = { version = "1.0.1", default-features = false }
+pin-project-lite = { version = "0.2.17", default-features = false }
+
+# Telemetry: the SDK and the exporter live in mosaicod-telemetry, behind its feature, while
+# every crate that records a metric uses the `opentelemetry` API, which does nothing without
+# the SDK
+opentelemetry = { version = "0.33.0", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry_sdk = { version = "0.33.0", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "metrics", "logs"] }
+opentelemetry-appender-tracing = { version = "0.33.1", default-features = false }
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
+# Keeps the span of a call on the tasks of DataFusion, see mosaicod-telemetry
+datafusion-common-runtime = { version = "55.3.0", default-features = false }
+# Level of the connection acquire events of `sqlx`, see mosaicod-db
+log = { version = "0.4.35", default-features = false }
 
 [profile.release]
 strip = true    # Strip symbols from binary

@@ -13,4 +13,5 @@
 pub mod endpoint;
 
 mod flight;
+mod metrics;
 pub use flight::*;

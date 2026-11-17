@@ -5,6 +5,7 @@ mod error;
 pub use error::Error;
 
 mod sql;
+mod trace;
 #[cfg(any(test, feature = "testing"))]
 pub use core::testing;
 

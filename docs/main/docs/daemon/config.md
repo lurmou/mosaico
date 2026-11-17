@@ -48,6 +48,11 @@ host = "127.0.0.1"
 port = 6726
 gzip_enabled = false
 api_key_enabled = false
+health_port = 0
+connect_timeout = 60
+shutdown_delay = 0
+max_connection_age = 0
+max_connection_age_grace = 0
 max_batch_size = 8192
 default_parallelism = 8
 max_concurrent_writes = 8
@@ -97,6 +102,9 @@ format = "pretty"
 
 [usage_reporting]
 enabled = true
+
+[otel]
+enabled = false
 ```
 
 The table below maps each config key to the [environment variable](env.md) it corresponds to, for cross-reference.
@@ -109,6 +117,11 @@ The table below maps each config key to the [environment variable](env.md) it co
 | `server.port` | [`MOSAICOD_PORT`](env.md#mosaicod-port) |
 | `server.gzip_enabled` | [`MOSAICOD_GZIP_ENABLED`](env.md#mosaicod-gzip-enabled) |
 | `server.api_key_enabled` | [`MOSAICOD_API_KEY_ENABLED`](env.md#mosaicod-api-key-enabled) |
+| `server.health_port` | [`MOSAICOD_HEALTH_PORT`](env.md#mosaicod-health-port) |
+| `server.connect_timeout` | [`MOSAICOD_CONNECT_TIMEOUT`](env.md#mosaicod-connect-timeout) |
+| `server.shutdown_delay` | [`MOSAICOD_SHUTDOWN_DELAY`](env.md#mosaicod-shutdown-delay) |
+| `server.max_connection_age` | [`MOSAICOD_MAX_CONNECTION_AGE`](env.md#mosaicod-max-connection-age) |
+| `server.max_connection_age_grace` | [`MOSAICOD_MAX_CONNECTION_AGE_GRACE`](env.md#mosaicod-max-connection-age-grace) |
 | `server.max_batch_size` | [`MOSAICOD_MAX_BATCH_SIZE`](env.md#mosaicod-max-batch-size) |
 | `server.default_parallelism` | [`MOSAICOD_DEFAULT_PARALLELISM`](env.md#mosaicod-default-parallelism) |
 | `server.max_concurrent_writes` | [`MOSAICOD_MAX_CONCURRENT_WRITES`](env.md#mosaicod-max-concurrent-writes) |
@@ -139,6 +152,7 @@ The table below maps each config key to the [environment variable](env.md) it co
 | `logging.level` | [`MOSAICOD_LOG_LEVEL`](env.md#mosaicod-log-level) |
 | `logging.format` | [`MOSAICOD_LOG_FORMAT`](env.md#mosaicod-log-format) |
 | `usage_reporting.enabled` | [`MOSAICOD_USAGE_REPORTING_ENABLED`](env.md#mosaicod-usage-reporting-enabled) |
+| `otel.enabled` | [`MOSAICOD_OTEL_ENABLED`](env.md#mosaicod-otel-enabled) |
 
 </div>
 

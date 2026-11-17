@@ -14,8 +14,10 @@ testing = []
 
 [dependencies]
 mosaicod-core = { workspace = true }
+mosaicod-telemetry = { workspace = true }
 
 futures = { workspace = true }
+async-trait = { workspace = true }
 datafusion = { workspace = true }
 tracing = { workspace = true }
 object_store = { workspace = true }
@@ -25,3 +27,6 @@ bytes = { workspace = true }
 chrono = { workspace = true }
 tokio = { workspace = true }
 
+[dev-dependencies]
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }

@@ -12,7 +12,10 @@ use mosaicod_grpc_common as grpc_common;
 use mosaicod_hook as hook;
 use mosaicod_marshal as marshal;
 use mosaicod_rw as rw;
+use mosaicod_telemetry::metrics::{self, FlightMethod};
 use tracing::{debug, info};
+
+use crate::metrics::message_size;
 
 pub struct DoPutContext {
     pub inner: facade::Context,
@@ -40,6 +43,7 @@ async fn extract_command_and_schema_from_header_message(
         .await
         .map_err(core::Error::stream_error)?
     {
+        metrics::flight_message(FlightMethod::DoPut, message_size(&data.inner));
         let cmd = extract_command_from_flight_data(&data)?;
         let schema = extract_schema_from_flight_data(&data)?;
         return Ok((cmd, schema));
@@ -107,8 +111,11 @@ async fn do_put_topic_data(
         .await
         .map_err(core::Error::stream_error)?
     {
+        metrics::flight_message(FlightMethod::DoPut, message_size(&data.inner));
+
         match data.payload {
             DecodedPayload::RecordBatch(batch) => {
+                metrics::flight_batch(FlightMethod::DoPut);
                 debug!(
                     target = "received batch",
                     cols = batch.columns().len(),
