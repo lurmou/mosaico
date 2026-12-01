@@ -36,7 +36,8 @@ jobs:
             docker
             docs
             mosaicod
-            sdk-.+
+            sdk-py
+            sdk-rust
           requireScope: false
           subjectPattern: ^(?![A-Z]).+(?<!\.)$
           subjectPatternError: |
@@ -87,6 +88,7 @@ jobs:
               // The CLI is part of the Python SDK
               'cli': ['sdk', 'python'],
               'deps': ['dependencies'],
+              'docker': ['docker'],
               'docs': ['documentation'],
             }
 
