@@ -18,6 +18,7 @@ pub async fn do_get(
     ticket: Ticket,
 ) -> grpc_common::Result<FlightDataEncoder> {
     let ticket = marshal::flight::ticket_topic_from_bytes(&ticket.ticket)?;
+    grpc_common::middleware::record_resource(&ticket.locator);
 
     info!("requesting data for ticket `{}`", ticket.locator);
 

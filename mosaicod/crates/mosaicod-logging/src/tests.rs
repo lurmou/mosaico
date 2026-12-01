@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::{Destination, LogFormat, LogLevel, Logger, LoggerConfig};
+use crate::{Destination, LogFileKind, LogFormat, LogLevel, Logger, LoggerConfig};
 
 /// A temporary log file, removed when the test ends.
 struct TempLog(PathBuf);
@@ -29,6 +29,7 @@ impl TempLog {
             level,
             format,
             destination: Destination::File(self.0.clone()),
+            audit_file: None,
         }
     }
 
@@ -161,46 +162,6 @@ fn json_output_is_one_object_per_log() {
     assert_eq!(lines[1]["fields"]["status"], 500);
 }
 
-/// Use case: the sysadmin looks for malicious accesses, like a user that downloads every
-/// sequence to dump the database. The user, the resource and the status code are
-/// separate fields, so the aggregator can filter and count them.
-#[test]
-fn audit_fields_are_separate() {
-    let (logger, log) = file_logger(LogLevel::Info, LogFormat::Json);
-
-    emit(&logger, || {
-        tracing::info!(
-            tag = "audit",
-            user = "alice",
-            sequence = "run_42",
-            status = 200,
-            "sequence downloaded"
-        )
-    });
-    emit(&logger, || {
-        tracing::warn!(
-            tag = "audit",
-            user = "bob",
-            status = 403,
-            "permission denied"
-        )
-    });
-
-    let lines = log.json_lines();
-    assert_eq!(lines.len(), 2);
-
-    let fields = &lines[0]["fields"];
-    assert_eq!(fields["message"], "sequence downloaded");
-    assert_eq!(fields["tag"], "audit");
-    assert_eq!(fields["user"], "alice");
-    assert_eq!(fields["sequence"], "run_42");
-    assert_eq!(fields["status"], 200);
-
-    assert_eq!(lines[1]["level"], "WARN");
-    assert_eq!(lines[1]["fields"]["user"], "bob");
-    assert_eq!(lines[1]["fields"]["status"], 403);
-}
-
 /// A file is not a terminal, so it never holds color codes, even in the pretty format.
 #[test]
 fn a_file_has_no_colors() {
@@ -263,9 +224,133 @@ fn a_file_that_cant_be_opened_is_an_error() {
         level: LogLevel::Info,
         format: LogFormat::Json,
         destination: Destination::File(path.clone()),
+        audit_file: None,
     };
 
     let err = Logger::with_filter(&cfg, None).err().unwrap();
 
     assert_eq!(err.path, path);
+}
+
+/// A logger that writes the logs and the audit logs to two new temporary files, and
+/// those files.
+fn audit_logger(level: LogLevel, filter: Option<&str>) -> (Logger, TempLog, TempLog) {
+    let log = TempLog::new();
+    let audit = TempLog::new();
+    let cfg = LoggerConfig {
+        audit_file: Some(audit.0.clone()),
+        ..log.config(level, LogFormat::Plain)
+    };
+    let logger = Logger::with_filter(&cfg, filter).unwrap();
+    (logger, log, audit)
+}
+
+/// Use case: the aggregator of the company collects the audit logs from their own file,
+/// so they never mix with the other logs.
+#[test]
+fn audit_logs_go_only_to_the_audit_file() {
+    let (logger, log, audit) = audit_logger(LogLevel::Info, None);
+
+    emit(&logger, || {
+        crate::audit!(user = "alice", status = 200, "sequence downloaded");
+        tracing::info!("server started");
+    });
+
+    let lines = audit.json_lines();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["target"], crate::AUDIT_TARGET);
+    assert_eq!(lines[0]["fields"]["message"], "sequence downloaded");
+    assert_eq!(lines[0]["fields"]["user"], "alice");
+    assert_eq!(lines[0]["fields"]["status"], 200);
+
+    let text = log.text();
+    assert!(text.contains("server started"), "{text}");
+    assert!(!text.contains("sequence downloaded"), "{text}");
+}
+
+/// Use case: the sysadmin follows a suspicious request. The audit log carries the
+/// fields of the request span, so the call doesn't have to repeat them.
+#[test]
+fn audit_logs_keep_the_span_fields() {
+    let (logger, _log, audit) = audit_logger(LogLevel::Info, None);
+
+    emit(&logger, || {
+        let request = tracing::info_span!("request", user = "alice", method = "do_get");
+        let _entered = request.enter();
+        crate::audit!(status = 200, "sequence downloaded");
+    });
+
+    let lines = audit.json_lines();
+    assert_eq!(lines.len(), 1, "a span is not an audit log");
+    assert_eq!(lines[0]["span"]["name"], "request");
+    assert_eq!(lines[0]["span"]["user"], "alice");
+    assert_eq!(lines[0]["span"]["method"], "do_get");
+}
+
+/// The audit logs skip the spans of other crates and the detailed spans, which carry
+/// no context they need.
+#[test]
+fn audit_logs_skip_the_spans_they_dont_need() {
+    let (logger, _log, audit) = audit_logger(LogLevel::Info, None);
+
+    emit(&logger, || {
+        let request = tracing::info_span!("request", user = "alice");
+        let _request = request.enter();
+        let query = tracing::info_span!(target: "sqlx::query", "query");
+        let _query = query.enter();
+        let chunk = tracing::debug_span!("chunk", index = 3);
+        let _chunk = chunk.enter();
+        crate::audit!(status = 200, "sequence downloaded");
+    });
+
+    let lines = audit.json_lines();
+    let names: Vec<_> = lines[0]["spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|span| span["name"].clone())
+        .collect();
+    assert_eq!(names, ["request"]);
+}
+
+/// The level and `RUST_LOG` pick the logs for the developers, so they never drop the
+/// audit logs that the company must keep.
+#[test]
+fn audit_logs_ignore_the_level_and_rust_log() {
+    let (logger, log, audit) = audit_logger(LogLevel::Warning, Some("sqlx=debug"));
+
+    emit(&logger, || {
+        crate::audit!(user = "bob", status = 403, "permission denied")
+    });
+
+    assert_eq!(audit.json_lines().len(), 1);
+    assert_eq!(log.text(), "");
+}
+
+/// Use case: the company doesn't collect the audit logs, so we drop them, and they
+/// don't end up in the other logs.
+#[test]
+fn audit_logs_are_dropped_without_an_audit_file() {
+    let (logger, log) = file_logger(LogLevel::Debug, LogFormat::Plain);
+
+    emit(&logger, || {
+        crate::audit!(user = "alice", "sequence downloaded")
+    });
+
+    assert_eq!(log.text(), "");
+}
+
+#[test]
+fn an_audit_file_that_cant_be_opened_is_an_error() {
+    let missing_dir = TempLog::new();
+    let log = TempLog::new();
+    let cfg = LoggerConfig {
+        audit_file: Some(missing_dir.0.join("audit.log")),
+        ..log.config(LogLevel::Info, LogFormat::Json)
+    };
+
+    let err = Logger::with_filter(&cfg, None).err().unwrap();
+
+    assert_eq!(err.kind, LogFileKind::Audit);
+    assert_eq!(err.path, missing_dir.0.join("audit.log"));
 }

@@ -42,6 +42,7 @@ pub const DEFAULT_STORE_OPTIMIZER_MAX_CHUNK_SIZE: NonZero<usize> =
 pub const DEFAULT_LOG_LEVEL: LogLevel = LogLevel::Warning;
 pub const DEFAULT_LOG_FORMAT: LogFormat = LogFormat::Pretty;
 pub const DEFAULT_LOG_FILE: &str = "";
+pub const DEFAULT_AUDIT_LOG_FILE: &str = "";
 pub const DEFAULT_USAGE_REPORTING_ENABLED: bool = true;
 
 /// Required and configurables parameters of mosaico.
@@ -146,6 +147,9 @@ pub struct Params {
     /// Path of the file that receives the logs instead of the standard output. Empty
     /// means the standard output.
     pub log_file: Param<String>,
+
+    /// Path of the file that receives the audit logs. Empty means we drop them.
+    pub audit_log_file: Param<String>,
 
     /// Host address the server listens on.
     pub host: Param<IpAddr>,
@@ -289,6 +293,7 @@ mod tests {
             log_level: param(DEFAULT_LOG_LEVEL),
             log_format: param(DEFAULT_LOG_FORMAT),
             log_file: param(DEFAULT_LOG_FILE.to_owned()),
+            audit_log_file: param(DEFAULT_AUDIT_LOG_FILE.to_owned()),
             host: param(DEFAULT_HOST),
             port: param(DEFAULT_PORT),
             tls_enabled: param(DEFAULT_TLS_ENABLED),

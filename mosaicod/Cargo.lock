@@ -2765,11 +2765,14 @@ dependencies = [
  "http",
  "mosaicod-core",
  "mosaicod-facade",
+ "mosaicod-logging",
+ "serde_json",
  "thiserror",
  "tokio-util",
  "tonic",
  "tower",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

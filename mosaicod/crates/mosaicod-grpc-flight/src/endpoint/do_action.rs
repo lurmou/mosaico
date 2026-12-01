@@ -33,6 +33,11 @@ pub async fn do_action(
     action: ActionRequest,
     perm: &Permissions,
 ) -> grpc_common::Result<DoActionStream> {
+    grpc_common::middleware::record_action(&action);
+    if let Some(resource) = resource(&action) {
+        grpc_common::middleware::record_resource(&resource);
+    }
+
     if !has_permissions(&action, perm) {
         let err_msg = format!(
             "provided API key has not enough permissions to execute {} action.",
@@ -128,6 +133,39 @@ pub async fn do_action(
 
         // Misc
         ActionRequest::Info(_) => misc::info()?.into_stream(),
+    }
+}
+
+/// The resource that `action` works on, for the audit log. Some actions, like a
+/// query, work on many resources or on none.
+fn resource(action: &ActionRequest) -> Option<String> {
+    match action {
+        ActionRequest::SequenceCreate(data) => Some(data.locator.clone()),
+        ActionRequest::SequenceDelete(data) => Some(data.locator.clone()),
+        ActionRequest::SequenceNotificationCreate(data) => Some(data.locator.clone()),
+        ActionRequest::SequenceNotificationList(data) => Some(data.locator.clone()),
+        ActionRequest::SequenceNotificationPurge(data) => Some(data.locator.clone()),
+
+        ActionRequest::SessionCreate(data) => Some(data.locator.clone()),
+        ActionRequest::SessionFinalize(data) => Some(data.session_uuid.to_string()),
+        ActionRequest::SessionDelete(data) => Some(data.locator.clone()),
+
+        ActionRequest::TopicCreate(data) => Some(data.locator.clone()),
+        ActionRequest::TopicDelete(data) => Some(data.locator.clone()),
+        ActionRequest::TopicNotificationCreate(data) => Some(data.locator.clone()),
+        ActionRequest::TopicNotificationList(data) => Some(data.locator.clone()),
+        ActionRequest::TopicNotificationPurge(data) => Some(data.locator.clone()),
+        ActionRequest::TopicFilterClusterize(data) => Some(data.locator.clone()),
+        ActionRequest::TopicFilterIntersect(data) => Some(
+            data.topics
+                .iter()
+                .map(|topic| topic.locator.as_str())
+                .collect::<Vec<_>>()
+                .join(","),
+        ),
+
+        ActionRequest::Query(_) => None,
+        ActionRequest::Info(_) => None,
     }
 }
 

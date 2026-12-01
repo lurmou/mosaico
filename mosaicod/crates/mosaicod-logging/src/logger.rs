@@ -2,13 +2,16 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use tracing::Dispatch;
+use tracing::{Dispatch, Level, Metadata};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::{FilterExt, Targets, filter_fn};
 use tracing_subscriber::fmt::{self, MakeWriter};
+use tracing_subscriber::layer::Filter;
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::util::TryInitError;
 
-use crate::{Destination, LogFormat, LoggerConfig};
+use crate::level::MOSAICOD_TARGET;
+use crate::{AUDIT_TARGET, Destination, LogFormat, LoggerConfig};
 
 /// The `tracing` variable that developers use to pick the logs to keep, including the
 /// logs of other crates, like `RUST_LOG=mosaicod_store=trace,sqlx=debug`. When set, it
@@ -37,7 +40,11 @@ impl Logger {
     ) -> Result<Self, LogFileError> {
         let writer = match &cfg.destination {
             Destination::Stdout => LogWriter::Stdout,
-            Destination::File(path) => LogWriter::File(open_log_file(path)?),
+            Destination::File(path) => LogWriter::File(open_log_file(path, LogFileKind::Logs)?),
+        };
+        let audit_writer = match &cfg.audit_file {
+            Some(path) => Some(LogWriter::File(open_log_file(path, LogFileKind::Audit)?)),
+            None => None,
         };
 
         // Only terminals show colors.
@@ -50,24 +57,34 @@ impl Logger {
         let level = filter.is_none().then(|| cfg.level.as_targets());
 
         // Each format has its own layer type. We wrap both in `Option`, so only the one
-        // we need is active, without putting the layers in a `Box`. The same goes for
-        // the two kinds of filter.
+        // we need is active, without putting the layers in a `Box`.
         let (json_layer, text_layer) = match cfg.format {
-            LogFormat::Json => (Some(fmt::layer().json().with_writer(writer)), None),
+            LogFormat::Json => {
+                let json = fmt::layer().json().with_writer(writer);
+                (Some(json.with_filter(main_filter(filter, level))), None)
+            }
             LogFormat::Pretty | LogFormat::Plain => {
                 let text = fmt::layer()
                     .with_target(false)
                     .with_ansi(ansi)
                     .with_writer(writer);
-                (None, Some(text))
+                (None, Some(text.with_filter(main_filter(filter, level))))
             }
         };
 
+        // The audit logs are always JSON, because an aggregator reads them. They keep
+        // every level, so the level of the configuration can't hide them.
+        let audit_layer = audit_writer.map(|writer| {
+            fmt::layer()
+                .json()
+                .with_writer(writer)
+                .with_filter(filter_fn(is_audit_or_its_span))
+        });
+
         let subscriber = tracing_subscriber::registry()
-            .with(filter)
-            .with(level)
             .with(json_layer)
-            .with(text_layer);
+            .with(text_layer)
+            .with(audit_layer);
 
         Ok(Self {
             dispatch: Dispatch::new(subscriber),
@@ -142,31 +159,77 @@ impl Write for LogOutput<'_> {
     }
 }
 
+/// The filter of the logs that are not audit logs: `filter`, the value of `RUST_LOG`,
+/// when set, otherwise `level`.
+///
+/// The audit logs never go to the destination of the other logs, whatever the level or
+/// `RUST_LOG` say. Each layer has its own filter, so `RUST_LOG` can't drop the audit
+/// logs either.
+///
+/// It is generic over the subscriber, because the JSON and the text layers sit at
+/// different places of the subscriber.
+fn main_filter<S>(filter: Option<EnvFilter>, level: Option<Targets>) -> impl Filter<S> {
+    // `Option` has its own `and`, so we call the one of `FilterExt` by name.
+    FilterExt::and(FilterExt::and(filter, level), filter_fn(is_not_audit))
+}
+
+/// Whether the audit layer keeps `meta`: the audit logs, and the spans they can run in.
+///
+/// The spans carry the context of an audit log, like the user of the request, so we
+/// keep the info spans of mosaicod. We skip the more detailed spans and the spans of
+/// other crates, because the audit logs don't need them.
+fn is_audit_or_its_span(meta: &Metadata<'_>) -> bool {
+    meta.target() == AUDIT_TARGET
+        || (meta.is_span()
+            && meta.target().starts_with(MOSAICOD_TARGET)
+            && *meta.level() <= Level::INFO)
+}
+
+/// Whether a log is not an audit log, see [`crate::audit!`].
+fn is_not_audit(meta: &Metadata<'_>) -> bool {
+    meta.target() != AUDIT_TARGET
+}
+
 /// Opens `path` to add logs at its end, and creates it when missing. We never remove
 /// what the file already holds, because it might be kept for legal compliance.
-fn open_log_file(path: &Path) -> Result<File, LogFileError> {
+fn open_log_file(path: &Path, kind: LogFileKind) -> Result<File, LogFileError> {
     OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .map_err(|source| LogFileError {
+            kind,
             path: path.to_owned(),
             source,
         })
 }
 
-/// The log file can't be opened.
+/// Which of the log files a [`LogFileError`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogFileKind {
+    /// The file of the logs, see [`Destination::File`].
+    Logs,
+    /// The file of the audit logs, see [`LoggerConfig::audit_file`].
+    Audit,
+}
+
+/// A log file can't be opened.
 #[derive(Debug)]
 pub struct LogFileError {
+    pub kind: LogFileKind,
     pub path: PathBuf,
     pub source: io::Error,
 }
 
 impl std::fmt::Display for LogFileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self.kind {
+            LogFileKind::Logs => "log file",
+            LogFileKind::Audit => "audit log file",
+        };
         write!(
             f,
-            "unable to open the log file {}: {}",
+            "unable to open the {name} {}: {}",
             self.path.display(),
             self.source
         )

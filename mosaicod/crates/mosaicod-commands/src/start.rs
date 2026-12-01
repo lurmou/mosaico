@@ -13,7 +13,7 @@ use clap::Args;
 use mosaicod_config::{self as config, default};
 use mosaicod_core::error::PublicResult as Result;
 use mosaicod_core::{self as core};
-use mosaicod_logging::{self as logging, Logger, LoggerConfig};
+use mosaicod_logging::{self as logging, LogFileKind, Logger, LoggerConfig};
 use tracing::debug;
 
 use crate::{common, print};
@@ -84,14 +84,18 @@ fn init(config: config::ConfigBuilder, args: &GlobalArgs) -> Result<Context> {
     let log_level = args.log_level.unwrap_or(params.log_level.value);
 
     print::set_colors(log_format);
-    // An empty value means the standard output, like the other optional paths of the
-    // configuration.
-    let log_file = Some(params.log_file.value.as_str())
-        .filter(|file| !file.is_empty())
-        .map(Path::new);
-    let logger_config = LoggerConfig::new(log_level, log_format, log_file);
+    let logger_config = LoggerConfig::new(
+        log_level,
+        log_format,
+        optional_path(&params.log_file.value),
+        optional_path(&params.audit_log_file.value),
+    );
     let logger = Logger::new(&logger_config).map_err(|e| {
-        core::Error::invalid_configuration(params.log_file.env.clone(), e.to_string())
+        let env = match e.kind {
+            LogFileKind::Logs => &params.log_file.env,
+            LogFileKind::Audit => &params.audit_log_file.env,
+        };
+        core::Error::invalid_configuration(env.clone(), e.to_string())
     })?;
     logger
         .install()
@@ -102,4 +106,10 @@ fn init(config: config::ConfigBuilder, args: &GlobalArgs) -> Result<Context> {
     Ok(Context {
         is_json_output: matches!(log_format, logging::LogFormat::Json),
     })
+}
+
+/// The path in a parameter of the configuration. An empty value means not set, like the
+/// other optional paths of the configuration.
+fn optional_path(value: &str) -> Option<&Path> {
+    Some(value).filter(|value| !value.is_empty()).map(Path::new)
 }

@@ -120,6 +120,7 @@ pub struct LoggingConfig {
     #[serde(deserialize_with = "deserialize_from_str")]
     pub format: Option<LogFormat>,
     pub file: Option<String>,
+    pub audit_file: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
@@ -238,6 +239,7 @@ mod tests {
             level = "debug"
             format = "json"
             file = "/var/log/mosaicod.log"
+            audit_file = "/var/log/mosaicod-audit.log"
 
             [usage_reporting]
             enabled = false
@@ -264,6 +266,10 @@ mod tests {
         assert_eq!(cfg.logging.level, Some(LogLevel::Debug));
         assert_eq!(cfg.logging.format, Some(LogFormat::Json));
         assert_eq!(cfg.logging.file, Some("/var/log/mosaicod.log".to_owned()));
+        assert_eq!(
+            cfg.logging.audit_file,
+            Some("/var/log/mosaicod-audit.log".to_owned())
+        );
         assert_eq!(cfg.usage_reporting.enabled, Some(false));
     }
 

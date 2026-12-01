@@ -37,6 +37,7 @@ async fn do_get_flight_info(
     cmd: types::flight::GetFlightInfoCmd,
 ) -> grpc_common::Result<FlightInfo> {
     let resource_name = &cmd.locator;
+    grpc_common::middleware::record_resource(resource_name);
 
     info!("requesting info for resource {}", resource_name);
 

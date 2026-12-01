@@ -20,6 +20,7 @@ pub async fn get_schema(
         DescriptorType::Cmd => {
             let cmd = marshal::flight::get_schema_cmd(&desc.cmd)?;
             let resource_name = cmd.locator;
+            grpc_common::middleware::record_resource(&resource_name);
 
             info!("requesting schema for resource {}", resource_name);
 

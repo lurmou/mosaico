@@ -20,11 +20,14 @@
 //! use mosaicod_logging::{LogFormat, LogLevel, Logger, LoggerConfig};
 //!
 //! // Without a file, the logs go to the standard output.
-//! let cfg = LoggerConfig::new(LogLevel::Info, LogFormat::Json, None);
+//! let cfg = LoggerConfig::new(LogLevel::Info, LogFormat::Json, None, None);
 //! Logger::new(&cfg).unwrap().install().unwrap();
 //!
 //! tracing::info!(user = "alice", status = 200, "sequence downloaded");
 //! ```
+//!
+//! The audit logs, written with [`audit!`], go to their own file instead (see
+//! [`LoggerConfig::audit_file`]).
 
 mod config;
 mod level;
@@ -33,6 +36,33 @@ mod logger;
 pub use config::*;
 pub use level::*;
 pub use logger::*;
+
+/// The target of the audit logs, see [`audit!`].
+pub const AUDIT_TARGET: &str = "mosaicod::audit";
+
+/// Used by [`audit!`], so its callers don't need to depend on `tracing`.
+#[doc(hidden)]
+pub use tracing as __tracing;
+
+/// Writes an audit log: who did what on which resource, and how it ended.
+///
+/// The audit logs go only to the audit file of the configuration (see
+/// [`LoggerConfig::audit_file`]), always as JSON, so an aggregator can filter the fields
+/// and spot malicious accesses. Without an audit file, we drop them.
+///
+/// It takes the same arguments as `tracing::info!`, and the log keeps the fields of the
+/// spans it runs in, like the request:
+///
+/// ```
+/// let user = "alice";
+/// mosaicod_logging::audit!(user, sequence = "run_42", status = 200, "sequence downloaded");
+/// ```
+#[macro_export]
+macro_rules! audit {
+    ($($arg:tt)+) => {
+        $crate::__tracing::info!(target: $crate::AUDIT_TARGET, $($arg)+)
+    };
+}
 
 #[cfg(test)]
 mod tests;

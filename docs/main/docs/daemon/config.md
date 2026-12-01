@@ -95,6 +95,7 @@ retention_duration = 86400
 level = "warning"
 format = "pretty"
 file = ""
+audit_file = ""
 
 [usage_reporting]
 enabled = true
@@ -140,6 +141,7 @@ The table below maps each config key to the [environment variable](env.md) it co
 | `logging.level` | [`MOSAICOD_LOG_LEVEL`](env.md#mosaicod-log-level) |
 | `logging.format` | [`MOSAICOD_LOG_FORMAT`](env.md#mosaicod-log-format) |
 | `logging.file` | [`MOSAICOD_LOG_FILE`](env.md#mosaicod-log-file) |
+| `logging.audit_file` | [`MOSAICOD_AUDIT_LOG_FILE`](env.md#mosaicod-audit-log-file) |
 | `usage_reporting.enabled` | [`MOSAICOD_USAGE_REPORTING_ENABLED`](env.md#mosaicod-usage-reporting-enabled) |
 
 </div>

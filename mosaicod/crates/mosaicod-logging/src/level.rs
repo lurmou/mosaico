@@ -5,7 +5,7 @@ use tracing_subscriber::filter::{LevelFilter, Targets};
 ///
 /// Logs from other crates, such as `tonic` or `sqlx`, are too noisy, so we only keep
 /// the logs whose target starts with this prefix.
-const MOSAICOD_TARGET: &str = "mosaico";
+pub(crate) const MOSAICOD_TARGET: &str = "mosaico";
 
 /// How many details we write to the logs.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, ValueEnum)]

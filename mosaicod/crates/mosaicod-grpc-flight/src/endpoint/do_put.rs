@@ -29,6 +29,7 @@ impl std::ops::Deref for DoPutContext {
 
 pub async fn do_put(ctx: DoPutContext, decoder: &mut FlightDataDecoder) -> grpc_common::Result<()> {
     let (cmd, schema) = extract_command_and_schema_from_header_message(decoder).await?;
+    grpc_common::middleware::record_resource(&cmd.locator);
     do_put_topic_data(ctx, decoder, schema, cmd).await
 }
 
