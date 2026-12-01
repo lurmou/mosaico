@@ -12,7 +12,7 @@
 use std::net::IpAddr;
 use std::num::NonZero;
 
-use mosaicod_core::types::{LogFormat, LogLevel};
+use mosaicod_logging::{LogFormat, LogLevel};
 use serde::Deserialize;
 
 /// The sections of `config.toml` read by [`super::DefaultConfig`].
@@ -119,6 +119,7 @@ pub struct LoggingConfig {
     pub level: Option<LogLevel>,
     #[serde(deserialize_with = "deserialize_from_str")]
     pub format: Option<LogFormat>,
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
@@ -128,8 +129,8 @@ pub struct UsageReportingConfig {
 }
 
 /// Deserializes a TOML string into any `T: FromStr`, via an intermediate `String` —
-/// used for `LogLevel`/`LogFormat`, which live in `mosaicod-core` and so can't implement
-/// `Deserialize` themselves without `mosaicod-core` taking on a `serde` dependency.
+/// used for `LogLevel`/`LogFormat`, which live in `mosaicod-logging` and so can't implement
+/// `Deserialize` themselves without `mosaicod-logging` taking on a `serde` dependency.
 /// Only called when the field is actually present — `#[serde(default)]` on the
 /// struct handles the "absent" case before this ever runs.
 fn deserialize_from_str<'de, D, T>(deserializer: D) -> std::result::Result<Option<T>, D::Error>
@@ -236,6 +237,7 @@ mod tests {
             [logging]
             level = "debug"
             format = "json"
+            file = "/var/log/mosaicod.log"
 
             [usage_reporting]
             enabled = false
@@ -261,6 +263,7 @@ mod tests {
         assert_eq!(cfg.database.max_connections, NonZero::new(25));
         assert_eq!(cfg.logging.level, Some(LogLevel::Debug));
         assert_eq!(cfg.logging.format, Some(LogFormat::Json));
+        assert_eq!(cfg.logging.file, Some("/var/log/mosaicod.log".to_owned()));
         assert_eq!(cfg.usage_reporting.enabled, Some(false));
     }
 

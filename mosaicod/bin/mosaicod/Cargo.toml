@@ -16,3 +16,6 @@ mosaicod-core = { workspace = true }
 clap = { workspace = true }
 
 mimalloc = { workspace = true }
+
+[dev-dependencies]
+mosaicod-logging = { workspace = true }

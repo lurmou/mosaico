@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::num::NonZero;
 
 use mosaicod_core::error;
-use mosaicod_core::types::{LogFormat, LogLevel};
+use mosaicod_logging::{LogFormat, LogLevel};
 
 use crate::param::{Hidden, Param};
 
@@ -41,6 +41,7 @@ pub const DEFAULT_STORE_OPTIMIZER_MAX_CHUNK_SIZE: NonZero<usize> =
     NonZero::new(256 * 1024 * 1024).unwrap(); // 256 MiB
 pub const DEFAULT_LOG_LEVEL: LogLevel = LogLevel::Warning;
 pub const DEFAULT_LOG_FORMAT: LogFormat = LogFormat::Pretty;
+pub const DEFAULT_LOG_FILE: &str = "";
 pub const DEFAULT_USAGE_REPORTING_ENABLED: bool = true;
 
 /// Required and configurables parameters of mosaico.
@@ -136,11 +137,15 @@ pub struct Params {
     pub parquet_in_memory_encoding_buffer_size: Param<usize>,
 
     /// Log verbosity level. Note: if `RUST_LOG` is set, it takes priority over this
-    /// (see [`mosaicod_core::types::init_logger`]).
+    /// (see [`mosaicod_logging::RUST_LOG_VAR`]).
     pub log_level: Param<LogLevel>,
 
     /// Log output format.
     pub log_format: Param<LogFormat>,
+
+    /// Path of the file that receives the logs instead of the standard output. Empty
+    /// means the standard output.
+    pub log_file: Param<String>,
 
     /// Host address the server listens on.
     pub host: Param<IpAddr>,
@@ -283,6 +288,7 @@ mod tests {
             ),
             log_level: param(DEFAULT_LOG_LEVEL),
             log_format: param(DEFAULT_LOG_FORMAT),
+            log_file: param(DEFAULT_LOG_FILE.to_owned()),
             host: param(DEFAULT_HOST),
             port: param(DEFAULT_PORT),
             tls_enabled: param(DEFAULT_TLS_ENABLED),

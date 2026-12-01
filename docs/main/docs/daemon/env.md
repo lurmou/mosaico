@@ -36,6 +36,8 @@ A variable set to an empty value (e.g. `MOSAICOD_STORE_BUCKET=`) is treated as u
 
 - <Link id="mosaicod-log-format" />`MOSAICOD_LOG_FORMAT`: Log output format. One of `json`, `pretty`, `plain`. Defaults to `pretty`. Overridden by the `--log-format` CLI argument if set.
 
+- <Link id="mosaicod-log-file" />`MOSAICOD_LOG_FILE`: Path of a file that receives the logs instead of the standard output. The startup banner and the errors that stop mosaicod still go to the terminal. mosaicod creates the file if it is missing and adds the logs at its end, so it never removes the logs the file already holds. The startup fails if the file can't be opened. A relative path starts from the directory where mosaicod runs, so prefer an absolute path in containers and services. mosaicod opens the file once at startup, so a tool like `logrotate` must use its `copytruncate` option. Defaults to empty, which means the standard output.
+
 ## Usage reporting
 
 - <Link id="mosaicod-usage-reporting-enabled" />`MOSAICOD_USAGE_REPORTING_ENABLED`: Whether mosaicod sends usage reports to the Mosaico telemetry service. Defaults to `true`.

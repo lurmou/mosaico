@@ -129,6 +129,12 @@ fn build_params(env: &Env, cfg: &ConfigFile, skip_db_config: bool) -> error::Pub
             cfg.logging.format,
             DEFAULT_LOG_FORMAT,
         )?,
+        log_file: Param::optional(
+            "MOSAICOD_LOG_FILE",
+            env,
+            cfg.logging.file.clone(),
+            DEFAULT_LOG_FILE.to_owned(),
+        )?,
 
         // server
         host: Param::optional("MOSAICOD_HOST", env, cfg.server.host, DEFAULT_HOST)?,
@@ -278,7 +284,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::num::NonZero;
 
-    use mosaicod_core::types::{LogFormat, LogLevel};
+    use mosaicod_logging::{LogFormat, LogLevel};
 
     use super::*;
 
@@ -387,6 +393,7 @@ mod tests {
             logging: LoggingConfig {
                 level: Some(LogLevel::Debug),
                 format: Some(LogFormat::Json),
+                file: Some("/var/log/mosaicod.log".to_owned()),
             },
             usage_reporting: UsageReportingConfig {
                 enabled: Some(false),
@@ -446,8 +453,16 @@ mod tests {
 
         assert_eq!(p.log_level.value, LogLevel::Debug);
         assert_eq!(p.log_format.value, LogFormat::Json);
+        assert_eq!(p.log_file.value, "/var/log/mosaicod.log");
 
         assert!(!p.usage_reporting_enabled.value);
+    }
+
+    #[test]
+    fn logs_go_to_stdout_by_default() {
+        let p = params_from(ConfigFile::default());
+
+        assert_eq!(p.log_file.value, "");
     }
 
     #[test]
